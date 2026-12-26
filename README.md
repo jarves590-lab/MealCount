@@ -2,6 +2,11 @@
 
 **MessHisab** is a native Android application (Kotlin + Jetpack Compose + Material 3) built for a 7-member bachelor house in Bangladesh (**Dipu, Bayzid, Sajid, Ononno, Ayan, Efte, and Sami**) with real-time cloud sync across all roommates' phones.
 
+## Download APK (GitHub Releases)
+
+- Open the **Releases** section on the right sidebar of this GitHub repository (right above **Packages**), or go directly to **[Latest Release (`MessHisab.apk`)](../../releases/latest)**.
+- Every push to `main`/`master` automatically builds and publishes a fresh signed **`MessHisab.apk`** via GitHub Actions (`.github/workflows/release-apk.yml`).
+
 ## Key Features
 
 - **Real-Time 7-Phone Sync (Firebase Firestore + Google Sign-In)**
