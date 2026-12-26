@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private profile for a signed-in MessHisab roommate storing their active shared house reference.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google Sign-In."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional email address from Google Sign-In."
+        },
+        "activeHouseId": {
+          "type": "string",
+          "description": "Document ID of the currently active MessHouse."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "MessHouse": {
+      "title": "Mess House",
+      "description": "Shared bachelor mess workspace synced in real time across up to 15 roommate phones.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Display name of the bachelor house (e.g. MessHisab House)."
+        },
+        "joinCode": {
+          "type": "string",
+          "description": "Short uppercase alphanumeric invite code shared among roommates."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the roommate who created the house."
+        },
+        "memberUids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Authorized Firebase Auth UIDs of roommates who can read and update this house."
+        },
+        "isSampleActive": {
+          "type": "boolean",
+          "description": "Whether the initial sample data banner is visible for this house."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the house was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest house metadata update."
+        }
+      },
+      "required": ["name", "joinCode", "ownerId", "memberUids", "isSampleActive", "createdAt", "updatedAt"]
+    },
+    "HouseInvite": {
+      "title": "House Invite Lookup",
+      "description": "Non-PII lookup record keyed by uppercase joinCode allowing a roommate to join a shared house.",
+      "type": "object",
+      "properties": {
+        "houseId": {
+          "type": "string",
+          "description": "Target MessHouse document ID."
+        },
+        "houseName": {
+          "type": "string",
+          "description": "Display name of the target MessHouse."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the house creator."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when invite code was issued."
+        }
+      },
+      "required": ["houseId", "houseName", "ownerId", "createdAt"]
+    },
+    "HouseRoster": {
+      "title": "House Member Roster",
+      "description": "Singleton document storing the 7+ named roommates (Dipu, Bayzid, Sajid, Ononno, Ayan, Efte, Sami) and tracked month keys.",
+      "type": "object",
+      "properties": {
+        "members": {
+          "type": "array",
+          "items": { "type": "object" },
+          "description": "Ordered list of mess member objects ({id, name, phone, displayOrder})."
+        },
+        "monthKeys": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "List of YYYY-MM month keys that have ledger records for backup and reset."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["members", "monthKeys", "createdAt", "updatedAt"]
+    },
+    "MonthLedger": {
+      "title": "Monthly Mess Ledger",
+      "description": "Per-month ledger document keyed by YYYY-MM holding concurrent map entries for meals, bazars, and deposits.",
+      "type": "object",
+      "properties": {
+        "monthKey": {
+          "type": "string",
+          "description": "Month identifier in YYYY-MM format."
+        },
+        "meals": {
+          "type": "object",
+          "description": "Map of date__memberId -> meal entry ({id, date, memberId, lunch, dinner})."
+        },
+        "bazars": {
+          "type": "object",
+          "description": "Map of bazarId -> bazar entry ({id, date, shopperId, shopperName, amount, notes, paidFromPersonalPocket, linkedDepositId})."
+        },
+        "deposits": {
+          "type": "object",
+          "description": "Map of depositId -> deposit entry ({id, date, memberId, amount, note, isAutoFromBazar})."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["monthKey", "meals", "bazars", "deposits", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile keyed by Firebase Auth UID."
+    },
+    "/houses/{houseId}": {
+      "schema": { "$ref": "#/entities/MessHouse" },
+      "description": "Shared MessHouse metadata and authorized memberUids list."
+    },
+    "/house_invites/{joinCode}": {
+      "schema": { "$ref": "#/entities/HouseInvite" },
+      "description": "Exact-code invite lookup mapping joinCode to houseId (no list queries)."
+    },
+    "/houses/{houseId}/roster/{rosterId}": {
+      "schema": { "$ref": "#/entities/HouseRoster" },
+      "description": "Singleton roster document ('current') storing the house's named members and active month keys."
+    },
+    "/houses/{houseId}/months/{monthKey}": {
+      "schema": { "$ref": "#/entities/MonthLedger" },
+      "description": "Monthly ledger document keyed by YYYY-MM storing meals, bazars, and deposits."
+    }
+  }
+}

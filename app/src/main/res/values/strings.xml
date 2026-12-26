@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">MessHisab</string>
+    <string name="app_name_bn">মেস হিসাব</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_meals">Meals</string>
+    <string name="nav_bazar">Bazar</string>
+    <string name="nav_deposits">Deposits</string>
+    <string name="nav_report">Report</string>
+    <string name="cd_previous_month">Previous month</string>
+    <string name="cd_next_month">Next month</string>
+    <string name="cd_manage_members">Manage members and settings</string>
+    <string name="cd_toggle_language">Switch language between English and Bangla</string>
+    <string name="cd_previous_day">Previous day</string>
+    <string name="cd_next_day">Next day</string>
+    <string name="cd_decrease_meal">Decrease meal count</string>
+    <string name="cd_increase_meal">Increase meal count</string>
+    <string name="cd_edit_entry">Edit entry</string>
+    <string name="cd_delete_entry">Delete entry</string>
+    <string name="cd_add_bazar">Add bazar expense</string>
+    <string name="cd_add_deposit">Add member deposit</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_share_summary">Share settlement summary</string>
+    <string name="cd_live_sync_house">Open live cloud sync and house invite code</string>
+    <string name="cd_copy_invite_code">Copy mess house invite code</string>
+    <string name="cd_sign_out">Sign out of Google account</string>
+</resources>

@@ -1,0 +1,255 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (MessHisab Shared Bachelor Mess Sync)
+// ===============================================================
+//
+// Collection: /users/{userId}
+//   - userId: string (required, matches auth.uid & doc ID)
+//   - displayName: string (required, 1..80 chars)
+//   - email: string (optional, <= 120 chars)
+//   - activeHouseId: string (optional, 1..64 chars)
+//   - createdAt: timestamp (required, <= request.time, immutable)
+//   - updatedAt: timestamp (required, <= request.time)
+//
+// Collection: /houses/{houseId}
+//   - name: string (required, 1..60 chars)
+//   - joinCode: string (required, ^[A-Z0-9]{4,12}$, immutable)
+//   - ownerId: string (required, matches creator auth.uid, immutable)
+//   - memberUids: list<string> (required, size 1..15)
+//   - isSampleActive: bool (required)
+//   - createdAt: timestamp (required, <= request.time, immutable)
+//   - updatedAt: timestamp (required, <= request.time)
+//
+// Collection: /house_invites/{joinCode}
+//   - houseId: string (required, valid ID)
+//   - houseName: string (required, 1..60 chars)
+//   - ownerId: string (required, matches creator auth.uid)
+//   - createdAt: timestamp (required, <= request.time)
+//
+// Subcollection: /houses/{houseId}/roster/{rosterId} (rosterId == 'current')
+//   - members: list<map> (required, size <= 25)
+//   - monthKeys: list<string> (required, size <= 60)
+//   - createdAt: timestamp (required, <= request.time, immutable)
+//   - updatedAt: timestamp (required, <= request.time)
+//
+// Subcollection: /houses/{houseId}/months/{monthKey} (monthKey matches ^\d{4}-\d{2}$)
+//   - monthKey: string (required, matches doc ID, immutable)
+//   - meals: map (required, size <= 800)
+//   - bazars: map (required, size <= 400)
+//   - deposits: map (required, size <= 400)
+//   - createdAt: timestamp (required, <= request.time, immutable)
+//   - updatedAt: timestamp (required, <= request.time)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny-all catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidJoinCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{4,12}$');
+    }
+
+    function isValidMonthKey(monthKey) {
+      return monthKey is string && monthKey.matches('^\\d{4}-\\d{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isHouseMember(houseId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/houses/$(houseId))
+        && request.auth.uid in get(/databases/$(database)/documents/houses/$(houseId)).data.memberUids;
+    }
+
+    // --- Schema Validators ---
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'email', 'activeHouseId', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && (!('activeHouseId' in data) || (data.activeHouseId is string && isValidId(data.activeHouseId) && data.activeHouseId.size() <= 64))
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHouse(data) {
+      return data.keys().hasAll(['name', 'joinCode', 'ownerId', 'memberUids', 'isSampleActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'joinCode', 'ownerId', 'memberUids', 'isSampleActive', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && isValidJoinCode(data.joinCode)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 15
+        && data.isSampleActive is bool
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHouseInvite(data, joinCode) {
+      return isValidJoinCode(joinCode)
+        && data.keys().hasAll(['houseId', 'houseName', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['houseId', 'houseName', 'ownerId', 'createdAt'])
+        && isValidId(data.houseId)
+        && data.houseName is string && data.houseName.size() >= 1 && data.houseName.size() <= 60
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidRoster(data) {
+      return data.keys().hasAll(['members', 'monthKeys', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['members', 'monthKeys', 'createdAt', 'updatedAt'])
+        && data.members is list && data.members.size() <= 25
+        && data.monthKeys is list && data.monthKeys.size() <= 60
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMonthLedger(data, monthKey) {
+      return isValidMonthKey(monthKey)
+        && data.keys().hasAll(['monthKey', 'meals', 'bazars', 'deposits', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['monthKey', 'meals', 'bazars', 'deposits', 'createdAt', 'updatedAt'])
+        && data.monthKey is string && data.monthKey == monthKey
+        && data.meals is map && data.meals.size() <= 800
+        && data.bazars is map && data.bazars.size() <= 400
+        && data.deposits is map && data.deposits.size() <= 400
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'activeHouseId', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // --- /houses/{houseId} ---
+    match /houses/{houseId} {
+      allow get: if isValidId(houseId)
+        && isSignedIn()
+        && request.auth.uid in existing().memberUids;
+
+      // Aligned strictly with client query: .whereArrayContains("memberUids", uid)
+      // No get()/exists() calls inside allow list!
+      allow list: if isSignedIn()
+        && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isValidId(houseId)
+        && isSignedIn()
+        && isValidHouse(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().memberUids.size() == 1
+        && request.auth.uid in incoming().memberUids;
+
+      allow update: if isValidId(houseId)
+        && isSignedIn()
+        && isValidHouse(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().joinCode == existing().joinCode
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action 1: Existing member updates house display name or sample banner flag
+          (request.auth.uid in existing().memberUids
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'isSampleActive', 'updatedAt']))
+          // Action 2: Roommate joins via invite code (adds ONLY self, preserves all existing members)
+          || (!(request.auth.uid in existing().memberUids)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+            && incoming().memberUids.size() == existing().memberUids.size() + 1
+            && request.auth.uid in incoming().memberUids
+            && incoming().memberUids.hasAll(existing().memberUids))
+          // Action 3: Non-owner member leaves house (removes ONLY self)
+          || (request.auth.uid in existing().memberUids
+            && request.auth.uid != existing().ownerId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+            && incoming().memberUids.size() == existing().memberUids.size() - 1
+            && !(request.auth.uid in incoming().memberUids)
+            && existing().memberUids.hasAll(incoming().memberUids))
+        );
+
+      allow delete: if isValidId(houseId)
+        && isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      // --- /houses/{houseId}/roster/{rosterId} ---
+      match /roster/{rosterId} {
+        allow get: if isValidId(houseId) && rosterId == 'current' && isHouseMember(houseId);
+        allow list: if false;
+        allow create: if isValidId(houseId)
+          && rosterId == 'current'
+          && isHouseMember(houseId)
+          && isValidRoster(incoming());
+        allow update: if isValidId(houseId)
+          && rosterId == 'current'
+          && isHouseMember(houseId)
+          && isValidRoster(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['members', 'monthKeys', 'updatedAt']);
+        allow delete: if isValidId(houseId) && rosterId == 'current' && isHouseMember(houseId);
+      }
+
+      // --- /houses/{houseId}/months/{monthKey} ---
+      match /months/{monthKey} {
+        allow get: if isValidId(houseId) && isValidMonthKey(monthKey) && isHouseMember(houseId);
+        allow list: if false;
+        allow create: if isValidId(houseId)
+          && isHouseMember(houseId)
+          && isValidMonthLedger(incoming(), monthKey);
+        allow update: if isValidId(houseId)
+          && isHouseMember(houseId)
+          && isValidMonthLedger(incoming(), monthKey)
+          && incoming().monthKey == existing().monthKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['meals', 'bazars', 'deposits', 'updatedAt']);
+        allow delete: if isValidId(houseId) && isValidMonthKey(monthKey) && isHouseMember(houseId);
+      }
+    }
+
+    // --- /house_invites/{joinCode} ---
+    match /house_invites/{joinCode} {
+      allow get: if isSignedIn() && isValidJoinCode(joinCode);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidHouseInvite(incoming(), joinCode)
+        && incoming().ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidJoinCode(joinCode)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

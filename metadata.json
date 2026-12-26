@@ -1,0 +1,6 @@
+{
+  "name": "MessHisab",
+  "description": "Bachelor Mess & Meal Management System for 7-member houses in Bangladesh (BDT ৳) with real-time meal rate calculations, daily meal sheet, bazar log, deposits, and printable settlement reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
